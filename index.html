@@ -1,0 +1,1081 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>環遊世界行李清單</title>
+
+  <!-- PWA & 手機主畫面設定 -->
+  <meta name="theme-color" content="#F7F5F0">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="行李清單">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            muji: {
+              bg: '#F7F5F0',
+              surface: '#FFFFFF',
+              soft: '#F2EEE7',
+              hover: '#FAF8F4',
+              border: '#E5E0D6',
+              borderStrong: '#D2CBBF',
+              ink: '#2F2D2A',
+              sub: '#6E6A63',
+              muted: '#9E988E',
+              red: '#7F0019',
+              redSoft: '#F7ECEE',
+              redHover: '#660014',
+              danger: '#A63232'
+            }
+          },
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', '"PingFang TC"', '"Hiragino Sans"', '"Noto Sans TC"', '"Microsoft JhengHei"', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+    html, body {
+      background-color: #F7F5F0;
+      color: #2F2D2A;
+      overflow-x: hidden;
+    }
+    body {
+      padding-bottom: calc(16px + env(safe-area-inset-bottom));
+    }
+    .safe-top {
+      padding-top: env(safe-area-inset-top);
+    }
+    input[type="search"]::-webkit-search-cancel-button {
+      -webkit-appearance: none;
+    }
+
+    /* 雙欄 / 單欄版面配置 */
+    .board-two-col {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 10px;
+      align-items: start;
+    }
+    .board-one-col {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 10px;
+      max-width: 640px;
+      margin-left: auto;
+      margin-right: auto;
+    }
+
+    /* 隨身 / 寄艙 標籤無印色調 */
+    .tag-carry {
+      background-color: #EFECE6;
+      color: #2F2D2A;
+      border: 1px solid #D5CEC2;
+    }
+    .tag-checked {
+      background-color: #F4EFE6;
+      color: #7A6348;
+      border: 1px solid #DFD4C2;
+    }
+    .tag-none {
+      background-color: transparent;
+      color: #9E988E;
+      border: 1px dashed #D2CBBF;
+    }
+
+    /* 窄螢幕雙欄精簡微調，確保不產生水平捲軸 */
+    .tag-short { display: none; }
+    .tag-full { display: inline; }
+
+    @media (max-width: 640px) {
+      .board-two-col {
+        gap: 7px;
+      }
+      .board-two-col .item-text {
+        font-size: 11.5px;
+        line-height: 1.3;
+      }
+      .board-two-col .cat-title {
+        font-size: 12.5px;
+      }
+      .board-two-col .item-row-pad {
+        padding: 4px 6px;
+        gap: 5px;
+      }
+      .board-two-col .cat-head-pad {
+        padding: 6px 8px;
+      }
+      .board-two-col .bag-pill {
+        padding: 1px 4px;
+        font-size: 10px;
+      }
+    }
+
+    @media (max-width: 440px) {
+      .board-two-col .tag-full { display: none; }
+      .board-two-col .tag-short { display: inline; }
+    }
+  </style>
+</head>
+<body class="font-sans antialiased min-h-screen selection:bg-muji-redSoft selection:text-muji-red">
+
+  <!-- 精簡固定頂部列 -->
+  <header class="sticky top-0 z-30 bg-muji-bg/95 backdrop-blur-md border-b border-muji-border safe-top">
+    <div class="max-w-5xl mx-auto px-2.5 sm:px-4 pt-2 pb-1.5">
+
+      <!-- 第一列：標題 + 進度數字 + 功能圖示鈕 -->
+      <div class="flex items-center justify-between gap-2 mb-1.5">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="w-2 h-2 rounded-[2px] bg-muji-red shrink-0" aria-hidden="true"></span>
+          <h1 class="text-sm sm:text-base font-semibold tracking-wide text-muji-ink truncate">環遊世界行李清單</h1>
+          <span id="progressInline" class="text-[11px] sm:text-xs font-medium text-muji-sub tabular-nums shrink-0">0/62 (0%)</span>
+        </div>
+
+        <div class="flex items-center gap-1 shrink-0">
+          <!-- 搜尋開關 -->
+          <button type="button" id="searchToggleBtn" title="搜尋" aria-label="搜尋"
+            class="inline-flex items-center justify-center w-7 h-7 text-muji-sub bg-muji-surface border border-muji-border rounded-md hover:bg-muji-soft hover:text-muji-ink transition-colors">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+          </button>
+
+          <!-- 雙欄 / 單欄 切換 -->
+          <button type="button" id="layoutToggleBtn" title="切換版面"
+            class="inline-flex items-center gap-1 h-7 px-2 text-[11px] font-medium text-muji-sub bg-muji-surface border border-muji-border rounded-md hover:bg-muji-soft hover:text-muji-ink transition-colors">
+            <svg id="layoutIcon" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="7" height="18" rx="1"></rect>
+              <rect x="14" y="3" width="7" height="18" rx="1"></rect>
+            </svg>
+            <span id="layoutLabel">雙欄</span>
+          </button>
+
+          <!-- 主畫面 -->
+          <button type="button" id="installBtn" title="加入手機主畫面"
+            class="inline-flex items-center gap-1 h-7 px-2 text-[11px] font-medium text-muji-sub bg-muji-surface border border-muji-border rounded-md hover:bg-muji-soft hover:text-muji-ink transition-colors">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="5" y="2" width="14" height="20" rx="2"></rect>
+              <line x1="12" y1="8" x2="12" y2="14"></line>
+              <line x1="9" y1="11" x2="15" y2="11"></line>
+            </svg>
+            <span class="hidden sm:inline">主畫面</span>
+          </button>
+
+          <!-- 重設 -->
+          <button type="button" id="resetOpenBtn" title="重設"
+            class="inline-flex items-center gap-1 h-7 px-2 text-[11px] font-medium text-muji-sub bg-muji-surface border border-muji-border rounded-md hover:bg-muji-soft hover:text-muji-ink transition-colors">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+              <path d="M3 3v5h5"></path>
+            </svg>
+            <span class="hidden sm:inline">重設</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 細緻 3px 進度條 -->
+      <div id="progressTrack" class="w-full h-[3px] bg-muji-border rounded-full overflow-hidden mb-1.5" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div id="progressFill" class="h-full bg-muji-red rounded-full transition-all duration-200" style="width: 0%;"></div>
+      </div>
+
+      <!-- 單列雙重篩選條 -->
+      <div class="flex items-center justify-between gap-1.5 flex-wrap">
+        <div class="inline-flex bg-muji-soft border border-muji-border rounded p-0.5" role="tablist" aria-label="狀態篩選">
+          <button type="button" data-status-filter="all" class="status-seg-btn px-2 py-0.5 text-[11px] font-medium rounded bg-muji-surface text-muji-ink shadow-sm transition-all">全部</button>
+          <button type="button" data-status-filter="todo" class="status-seg-btn px-2 py-0.5 text-[11px] font-medium rounded text-muji-sub hover:text-muji-ink transition-all">未完成</button>
+          <button type="button" data-status-filter="skipped" class="status-seg-btn px-2 py-0.5 text-[11px] font-medium rounded text-muji-sub hover:text-muji-ink transition-all">已略過</button>
+        </div>
+
+        <div class="inline-flex bg-muji-soft border border-muji-border rounded p-0.5" role="tablist" aria-label="行李篩選">
+          <button type="button" data-bag-filter="all" class="bag-seg-btn px-2 py-0.5 text-[11px] font-medium rounded bg-muji-surface text-muji-ink shadow-sm transition-all">全部</button>
+          <button type="button" data-bag-filter="carry" class="bag-seg-btn px-2 py-0.5 text-[11px] font-medium rounded text-muji-sub hover:text-muji-ink transition-all">隨身</button>
+          <button type="button" data-bag-filter="checked" class="bag-seg-btn px-2 py-0.5 text-[11px] font-medium rounded text-muji-sub hover:text-muji-ink transition-all">寄艙</button>
+        </div>
+      </div>
+
+      <!-- 展開式搜尋列（預設隱藏以節省空間） -->
+      <div id="searchBarWrap" class="hidden mt-1.5 relative items-center">
+        <input type="search" id="searchInput" placeholder="搜尋..." autocomplete="off"
+          class="w-full pl-2.5 pr-7 py-1 text-xs bg-muji-surface text-muji-ink placeholder-muji-muted border border-muji-border rounded-md focus:outline-none focus:border-muji-borderStrong">
+        <button type="button" id="searchClear" aria-label="清除"
+          class="hidden absolute right-1.5 w-5 h-5 items-center justify-center rounded-full text-muji-muted hover:text-muji-ink text-sm leading-none">&times;</button>
+      </div>
+
+    </div>
+  </header>
+
+  <!-- 主清單區 -->
+  <main class="max-w-5xl mx-auto px-2 sm:px-4 pt-2.5">
+    <div id="checklistBoard" class="board-two-col"></div>
+  </main>
+
+  <!-- 重設彈窗 -->
+  <div id="resetModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-muji-ink/40 p-5" role="dialog" aria-modal="true" aria-labelledby="resetModalTitle">
+    <div class="w-full max-w-xs bg-muji-surface border border-muji-border rounded-xl p-4 shadow-lg">
+      <h2 id="resetModalTitle" class="text-sm font-semibold text-muji-ink mb-3">重設清單</h2>
+      <div class="flex flex-col gap-2">
+        <button type="button" id="resetStatusBtn" class="w-full py-2 px-3 text-xs font-medium text-white bg-muji-red hover:bg-muji-redHover rounded-md transition-colors">重設勾選與略過</button>
+        <button type="button" id="restoreDefaultBtn" class="w-full py-2 px-3 text-xs font-medium text-muji-danger bg-muji-surface border border-muji-danger/30 hover:bg-red-50 rounded-md transition-colors">還原預設清單</button>
+        <button type="button" id="resetCancelBtn" class="w-full py-1.5 px-3 text-xs text-muji-sub bg-muji-surface border border-muji-borderStrong hover:bg-muji-soft rounded-md transition-colors">取消</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 加入主畫面彈窗 -->
+  <div id="installModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-muji-ink/40 p-5" role="dialog" aria-modal="true" aria-labelledby="installModalTitle">
+    <div class="w-full max-w-xs bg-muji-surface border border-muji-border rounded-xl p-4 shadow-lg">
+      <h2 id="installModalTitle" class="text-sm font-semibold text-muji-ink mb-2.5">加入手機主畫面</h2>
+      <div id="installStepsContent" class="text-xs text-muji-ink bg-muji-bg border border-muji-border rounded-md p-2.5 mb-3 leading-relaxed"></div>
+      <div class="flex flex-col gap-2">
+        <button type="button" id="nativeInstallBtn" class="hidden w-full py-2 px-3 text-xs font-medium text-white bg-muji-red hover:bg-muji-redHover rounded-md transition-colors">立即安裝</button>
+        <button type="button" id="installCloseBtn" class="w-full py-1.5 px-3 text-xs text-muji-sub bg-muji-surface border border-muji-borderStrong hover:bg-muji-soft rounded-md transition-colors">關閉</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const STORAGE_KEY = 'muji_travel_checklist_v2';
+
+      // 左右兩欄各 31 項（共 62 項），預設智慧分配隨身(carry) / 寄艙(checked)
+      const DEFAULT_CATEGORIES = [
+        {
+          id: 'cat-docs',
+          col: 'left',
+          title: '重要文件',
+          items: [
+            { name: '護照', bag: 'carry' },
+            { name: '護照影本', bag: 'carry' },
+            { name: '簽證', bag: 'carry' },
+            { name: '疫苗證明', bag: 'carry' },
+            { name: '回程機票、訂房紀錄、旅遊行程', bag: 'carry' },
+            { name: '筆', bag: 'carry' },
+            { name: '大頭貼', bag: 'carry' },
+            { name: '國際駕照、國際學生證', bag: 'carry' }
+          ]
+        },
+        {
+          id: 'cat-money',
+          col: 'left',
+          title: '金錢相關',
+          items: [
+            { name: '現金', bag: 'carry' },
+            { name: '信用卡', bag: 'carry' },
+            { name: '提款卡', bag: 'carry' },
+            { name: '零錢包', bag: 'carry' },
+            { name: '隱形腰包', bag: 'carry' }
+          ]
+        },
+        {
+          id: 'cat-daily',
+          col: 'left',
+          title: '生活小物、盥洗用品',
+          items: [
+            { name: '洗面乳、洗髮精、潤髮乳、沐浴乳', bag: 'checked' },
+            { name: '保養品、乳液、護髮油、護唇膏', bag: 'checked' },
+            { name: '牙膏、牙刷、牙線', bag: 'checked' },
+            { name: '化妝品、卸妝用品', bag: 'checked' },
+            { name: '洗衣皂/粉、洗衣袋', bag: 'checked' },
+            { name: '快乾毛巾', bag: 'checked' },
+            { name: '乾洗手、衛生紙、濕紙巾', bag: 'carry' },
+            { name: '女性衛生用品/男性刮鬍用品', bag: 'checked' },
+            { name: '曬衣繩、折疊衣架', bag: 'checked' },
+            { name: '指甲剪、棉花棒', bag: 'checked' },
+            { name: '眼罩、耳塞、頸枕', bag: 'carry' },
+            { name: '鎖頭', bag: 'checked' },
+            { name: '折疊輕便背包、購物袋', bag: 'carry' },
+            { name: '髮圈、梳子、鏡子', bag: 'checked' },
+            { name: '防曬乳', bag: 'checked' },
+            { name: '除毛刀、眉毛夾、修眉刀', bag: 'checked' },
+            { name: '折疊雨傘', bag: 'checked' },
+            { name: '水壺', bag: 'carry' }
+          ]
+        },
+        {
+          id: 'cat-clothes',
+          col: 'right',
+          title: '衣服、鞋子與配件',
+          items: [
+            { name: '長袖上衣、短袖上衣', bag: 'checked' },
+            { name: '防風防水外套', bag: 'checked' },
+            { name: '雨褲', bag: 'checked' },
+            { name: '長褲、短褲', bag: 'checked' },
+            { name: '保暖衣物：發熱衣、刷毛外套、羽絨外套、毛帽、圍巾、手套', bag: 'checked' },
+            { name: '內衣褲', bag: 'checked' },
+            { name: '睡衣', bag: 'checked' },
+            { name: '登山鞋', bag: 'checked' },
+            { name: '拖鞋', bag: 'checked' },
+            { name: '襪子 (羊毛襪)', bag: 'checked' },
+            { name: '遮陽配件：太陽眼鏡、薄外套、遮陽帽', bag: 'carry' },
+            { name: '泳衣', bag: 'checked' },
+            { name: '拍照用的衣服和配飾', bag: 'checked' }
+          ]
+        },
+        {
+          id: 'cat-meds',
+          col: 'right',
+          title: '個人常備藥',
+          items: [
+            { name: '暈車藥', bag: 'carry' },
+            { name: '止痛藥', bag: 'carry' },
+            { name: '綜合感冒藥', bag: 'carry' },
+            { name: '腸胃藥 (胃痛、止瀉藥)', bag: 'carry' },
+            { name: '蚊蟲叮咬、防蚊液', bag: 'checked' },
+            { name: 'OK繃、優碘棉花棒/棉片', bag: 'carry' },
+            { name: '透氣繃帶', bag: 'checked' },
+            { name: '眼鏡、隱形眼鏡和保養液', bag: 'carry' },
+            { name: '眼藥水、人工淚液', bag: 'carry' },
+            { name: '其他藥品', bag: 'carry' }
+          ]
+        },
+        {
+          id: 'cat-tech',
+          col: 'right',
+          title: '電器相關',
+          items: [
+            { name: '萬用轉接頭', bag: 'carry' },
+            { name: '手機、充電線/頭、備用手機', bag: 'carry' },
+            { name: '相機、筆電、手錶、記憶卡', bag: 'carry' },
+            { name: '耳機', bag: 'carry' },
+            { name: '行動電源', bag: 'carry' },
+            { name: '輕量吹風機', bag: 'checked' },
+            { name: 'SIM卡', bag: 'carry' },
+            { name: '行李秤', bag: 'checked' }
+          ]
+        }
+      ];
+
+      function buildDefaultState() {
+        return {
+          layout: 'two', // 'two' | 'one'
+          categories: DEFAULT_CATEGORIES.map((cat) => ({
+            id: cat.id,
+            col: cat.col,
+            title: cat.title,
+            collapsed: false,
+            items: cat.items.map((entry, idx) => ({
+              id: cat.id + '-item-' + (idx + 1),
+              name: entry.name,
+              bag: entry.bag, // 'carry' | 'checked' | 'none'
+              checked: false,
+              skipped: false,
+              qty: 1,
+              note: ''
+            }))
+          }))
+        };
+      }
+
+      // 載入並自動相容舊版 bag 值
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return buildDefaultState();
+          const parsed = JSON.parse(raw);
+          if (!parsed || !Array.isArray(parsed.categories)) return buildDefaultState();
+          if (parsed.layout !== 'one' && parsed.layout !== 'two') parsed.layout = 'two';
+          const colMap = {
+            'cat-docs': 'left',
+            'cat-money': 'left',
+            'cat-daily': 'left',
+            'cat-clothes': 'right',
+            'cat-meds': 'right',
+            'cat-tech': 'right'
+          };
+          parsed.categories.forEach((cat) => {
+            if (!cat.col) cat.col = colMap[cat.id] || 'left';
+            (cat.items || []).forEach((item) => {
+              if (item.bag === 'carryon') item.bag = 'carry';
+              if (!['carry', 'checked', 'none'].includes(item.bag)) item.bag = 'carry';
+            });
+          });
+          return parsed;
+        } catch (err) {
+          return buildDefaultState();
+        }
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (err) {}
+      }
+
+      let state = loadState();
+      let statusFilter = 'all'; // 'all' | 'todo' | 'skipped'
+      let bagFilter = 'all';    // 'all' | 'carry' | 'checked'
+      let searchQuery = '';
+      let searchOpen = false;
+      let expandedItemId = null;
+      let addingCatId = null;
+      let addingBagType = 'carry'; // 新增列快速切換
+      let confirmDeleteId = null;
+      let confirmRestoreArmed = false;
+      let deferredInstallPrompt = null;
+
+      // DOM 參照
+      const boardEl = document.getElementById('checklistBoard');
+      const progressInlineEl = document.getElementById('progressInline');
+      const progressFillEl = document.getElementById('progressFill');
+      const progressTrackEl = document.getElementById('progressTrack');
+      const searchToggleBtn = document.getElementById('searchToggleBtn');
+      const searchBarWrap = document.getElementById('searchBarWrap');
+      const searchInputEl = document.getElementById('searchInput');
+      const searchClearEl = document.getElementById('searchClear');
+      const layoutToggleBtn = document.getElementById('layoutToggleBtn');
+      const layoutLabelEl = document.getElementById('layoutLabel');
+      const layoutIconEl = document.getElementById('layoutIcon');
+
+      const resetModal = document.getElementById('resetModal');
+      const resetOpenBtn = document.getElementById('resetOpenBtn');
+      const resetStatusBtn = document.getElementById('resetStatusBtn');
+      const restoreDefaultBtn = document.getElementById('restoreDefaultBtn');
+      const resetCancelBtn = document.getElementById('resetCancelBtn');
+
+      const installBtn = document.getElementById('installBtn');
+      const installModal = document.getElementById('installModal');
+      const installStepsContent = document.getElementById('installStepsContent');
+      const nativeInstallBtn = document.getElementById('nativeInstallBtn');
+      const installCloseBtn = document.getElementById('installCloseBtn');
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function findItem(catId, itemId) {
+        const cat = state.categories.find((c) => c.id === catId);
+        if (!cat) return { cat: null, item: null };
+        const item = cat.items.find((i) => i.id === itemId);
+        return { cat, item };
+      }
+
+      function updateProgress() {
+        let activeTotal = 0;
+        let doneTotal = 0;
+        state.categories.forEach((cat) => {
+          cat.items.forEach((item) => {
+            if (!item.skipped) {
+              activeTotal += 1;
+              if (item.checked) doneTotal += 1;
+            }
+          });
+        });
+        const pct = activeTotal === 0 ? 0 : Math.round((doneTotal / activeTotal) * 100);
+        progressInlineEl.textContent = doneTotal + '/' + activeTotal + ' (' + pct + '%)';
+        progressFillEl.style.width = pct + '%';
+        progressTrackEl.setAttribute('aria-valuenow', String(pct));
+      }
+
+      function updateLayoutUI() {
+        const isTwo = state.layout === 'two';
+        boardEl.className = isTwo ? 'board-two-col' : 'board-one-col';
+        layoutLabelEl.textContent = isTwo ? '雙欄' : '單欄';
+        layoutIconEl.innerHTML = isTwo
+          ? '<rect x="3" y="3" width="7" height="18" rx="1"></rect><rect x="14" y="3" width="7" height="18" rx="1"></rect>'
+          : '<rect x="4" y="3" width="16" height="18" rx="1"></rect>';
+      }
+
+      function matchesFilters(item) {
+        if (statusFilter === 'todo' && (item.checked || item.skipped)) return false;
+        if (statusFilter === 'skipped' && !item.skipped) return false;
+        if (bagFilter !== 'all' && item.bag !== bagFilter) return false;
+        if (searchQuery) {
+          const q = searchQuery.toLowerCase();
+          if (!item.name.toLowerCase().includes(q) && !(item.note || '').toLowerCase().includes(q)) {
+            return false;
+          }
+        }
+        return true;
+      }
+
+      // 產生右側固定對齊的一鍵互換標籤按鈕
+      function renderOneTapBagPill(bag, muted) {
+        const opacityCls = muted ? ' opacity-55' : '';
+        if (bag === 'carry') {
+          return '<button type="button" data-action="swap-bag" title="點擊切換為寄艙" class="bag-pill tag-carry px-1.5 py-[1px] text-[10.5px] leading-tight rounded font-medium hover:opacity-80 transition-opacity shrink-0' + opacityCls + '"><span class="tag-full">隨身</span><span class="tag-short">隨</span></button>';
+        }
+        if (bag === 'checked') {
+          return '<button type="button" data-action="swap-bag" title="點擊切換為隨身" class="bag-pill tag-checked px-1.5 py-[1px] text-[10.5px] leading-tight rounded font-medium hover:opacity-80 transition-opacity shrink-0' + opacityCls + '"><span class="tag-full">寄艙</span><span class="tag-short">寄</span></button>';
+        }
+        return '<button type="button" data-action="swap-bag" title="點擊設為隨身" class="bag-pill tag-none px-1.5 py-[1px] text-[10.5px] leading-tight rounded hover:opacity-80 transition-opacity shrink-0' + opacityCls + '">—</button>';
+      }
+
+      // 渲染單一分類卡片
+      function renderCategoryCard(cat, isFiltering) {
+        const visibleItems = cat.items.filter(matchesFilters);
+        if (isFiltering && visibleItems.length === 0) return '';
+
+        const activeItems = cat.items.filter((i) => !i.skipped);
+        const doneItems = activeItems.filter((i) => i.checked);
+        const isAllDone = activeItems.length > 0 && doneItems.length === activeItems.length;
+        const isCollapsed = !isFiltering && cat.collapsed;
+        const isAdding = addingCatId === cat.id;
+
+        let html = '<section class="bg-muji-surface border border-muji-border rounded-lg overflow-hidden" data-cat-id="' + escapeHtml(cat.id) + '">';
+
+        // 分類標題列（含進度、收合與右側 ＋ 新增鈕）
+        html += '  <div class="cat-head-pad px-2.5 py-1.5 flex items-center justify-between gap-1.5 bg-muji-hover/70 border-b border-muji-border">';
+        html += '    <button type="button" data-action="toggle-cat" aria-expanded="' + (!isCollapsed) + '" class="flex-1 min-w-0 flex items-center gap-1.5 text-left">';
+        html += '      <svg class="w-3 h-3 text-muji-muted shrink-0 transition-transform duration-150 ' + (isCollapsed ? '-rotate-90' : '') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>';
+        html += '      <span class="cat-title text-[13px] font-semibold tracking-wide text-muji-ink truncate">' + escapeHtml(cat.title) + '</span>';
+        html += '      <span class="text-[10.5px] tabular-nums shrink-0 ' + (isAllDone ? 'text-muji-red font-semibold' : 'text-muji-muted') + '">' + doneItems.length + '/' + activeItems.length + '</span>';
+        html += '    </button>';
+        html += '    <button type="button" data-action="toggle-add" aria-label="新增物品" title="新增物品" class="w-5 h-5 inline-flex items-center justify-center rounded text-sm leading-none transition-colors shrink-0 ' + (isAdding ? 'bg-muji-ink text-white' : 'text-muji-sub hover:bg-muji-soft hover:text-muji-ink') + '">＋</button>';
+        html += '  </div>';
+
+        // 按下 ＋ 才展開的精簡新增列
+        if (isAdding) {
+          html += '  <form class="add-item-form flex items-center gap-1 px-2 py-1.5 bg-[#FAF9F6] border-b border-muji-border" data-cat-id="' + escapeHtml(cat.id) + '">';
+          html += '    <input type="text" placeholder="物品名稱..." autocomplete="off" class="add-item-input flex-1 min-w-0 px-2 py-1 text-xs bg-muji-surface text-muji-ink placeholder-muji-muted border border-muji-border rounded focus:outline-none focus:border-muji-borderStrong">';
+          html += '    <button type="button" data-action="toggle-add-bag" class="px-1.5 py-1 text-[10.5px] rounded font-medium shrink-0 ' + (addingBagType === 'carry' ? 'tag-carry' : 'tag-checked') + '">' + (addingBagType === 'carry' ? '隨身' : '寄艙') + '</button>';
+          html += '    <button type="submit" class="px-2 py-1 text-[11px] font-medium bg-muji-ink text-white rounded hover:opacity-90 shrink-0">新增</button>';
+          html += '  </form>';
+        }
+
+        if (!isCollapsed && visibleItems.length > 0) {
+          html += '  <ul class="divide-y divide-[#F0ECE4]">';
+          visibleItems.forEach((item) => {
+            const isExpanded = expandedItemId === item.id;
+            const isChecked = item.checked && !item.skipped;
+            const isDeleteArmed = confirmDeleteId === item.id;
+            const isMuted = isChecked || item.skipped;
+
+            html += '    <li class="' + (item.skipped ? 'bg-[#FAF9F6]' : '') + '" data-item-id="' + escapeHtml(item.id) + '">';
+
+            // 精簡單行項目
+            html += '      <div class="item-row-pad px-2.5 py-[5px] flex items-start justify-between gap-1.5">';
+
+            // 左側：勾選方框 + 名稱（點文字亦可勾選）
+            html += '        <div class="flex items-start gap-1.5 flex-1 min-w-0 cursor-pointer" data-action="toggle-check">';
+            html += '          <span class="mt-[2px] w-[15px] h-[15px] rounded-[3.5px] border flex items-center justify-center shrink-0 transition-all ' +
+              (isChecked
+                ? 'bg-muji-red border-muji-red'
+                : item.skipped
+                  ? 'bg-muji-soft border-muji-border opacity-50'
+                  : 'bg-muji-surface border-muji-borderStrong') + '">';
+            html += '            <svg class="w-2.5 h-2.5 text-white transition-all ' + (isChecked ? 'opacity-100 scale-100' : 'opacity-0 scale-75') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+            html += '          </span>';
+
+            html += '          <div class="flex-1 min-w-0">';
+            html += '            <div class="item-text text-[12.5px] leading-[1.35] break-words ' +
+              (isChecked
+                ? 'text-muji-muted line-through decoration-muji-borderStrong'
+                : item.skipped
+                  ? 'text-muji-muted italic'
+                  : 'text-muji-ink') + '">';
+            html += '              <span class="item-name">' + escapeHtml(item.name) + '</span>';
+            if (item.qty > 1) {
+              html += '              <span class="ml-1 text-[10px] font-semibold px-1 py-0 rounded bg-muji-soft border border-muji-border text-muji-sub tabular-nums">&times;' + item.qty + '</span>';
+            }
+            if (item.skipped) {
+              html += '              <span class="ml-1 text-[10px] not-italic text-muji-muted">略過</span>';
+            }
+            html += '            </div>';
+
+            if (item.note && item.note.trim()) {
+              html += '            <div class="item-note-preview text-[11px] text-muji-sub truncate mt-0.5 ' + (isMuted ? 'opacity-60' : '') + '">' + escapeHtml(item.note.trim()) + '</div>';
+            }
+            html += '          </div>';
+            html += '        </div>';
+
+            // 右側：固定對齊一鍵互換標籤 + ⋯ 展開鈕
+            html += '        <div class="flex items-center gap-0.5 shrink-0 pt-[1px]">';
+            html += '          ' + renderOneTapBagPill(item.bag, isMuted);
+            html += '          <button type="button" data-action="toggle-expand" aria-label="詳情" class="w-5 h-5 inline-flex items-center justify-center rounded text-[11px] leading-none transition-colors ' + (isExpanded ? 'bg-muji-soft text-muji-ink' : 'text-muji-muted hover:bg-muji-soft hover:text-muji-ink') + '">⋯</button>';
+            html += '        </div>';
+
+            html += '      </div>';
+
+            // 展開式詳情抽屜（僅於點擊 ⋯ 時顯示）
+            if (isExpanded) {
+              html += '      <div class="px-2.5 py-2 bg-muji-hover border-t border-dashed border-muji-border flex flex-col gap-2">';
+
+              // 行李三選一 + 略過
+              html += '        <div class="flex items-center justify-between gap-1.5 flex-wrap">';
+              html += '          <div class="inline-flex bg-muji-soft border border-muji-border rounded p-0.5">';
+              ['carry', 'checked', 'none'].forEach((bVal) => {
+                const label = bVal === 'carry' ? '隨身' : bVal === 'checked' ? '寄艙' : '無';
+                const active = item.bag === bVal;
+                html += '            <button type="button" data-action="set-bag" data-bag="' + bVal + '" class="px-2 py-0.5 text-[11px] rounded transition-all ' + (active ? 'bg-muji-surface text-muji-ink font-medium shadow-sm' : 'text-muji-sub hover:text-muji-ink') + '">' + label + '</button>';
+              });
+              html += '          </div>';
+              html += '          <button type="button" data-action="toggle-skip" class="px-2 py-0.5 text-[11px] rounded border transition-colors ' + (item.skipped ? 'bg-muji-surface border-muji-borderStrong text-muji-ink' : 'bg-muji-surface border-muji-border text-muji-sub hover:text-muji-ink') + '">' + (item.skipped ? '恢復' : '略過此項') + '</button>';
+              html += '        </div>';
+
+              // 數量
+              html += '        <div class="flex items-center justify-between gap-2">';
+              html += '          <span class="text-[11px] text-muji-sub">數量</span>';
+              html += '          <div class="inline-flex items-center bg-muji-surface border border-muji-border rounded overflow-hidden">';
+              html += '            <button type="button" data-action="qty-dec" class="w-6 h-6 text-xs text-muji-ink hover:bg-muji-soft flex items-center justify-center">−</button>';
+              html += '            <span class="w-7 text-center text-[11px] font-semibold tabular-nums border-x border-muji-border leading-6">' + item.qty + '</span>';
+              html += '            <button type="button" data-action="qty-inc" class="w-6 h-6 text-xs text-muji-ink hover:bg-muji-soft flex items-center justify-center">＋</button>';
+              html += '          </div>';
+              html += '        </div>';
+
+              // 備註
+              html += '        <input type="text" data-field="note" value="' + escapeHtml(item.note || '') + '" placeholder="備註" class="w-full px-2 py-1 text-[11.5px] bg-muji-surface text-muji-ink placeholder-muji-muted border border-muji-border rounded focus:outline-none focus:border-muji-borderStrong">';
+
+              // 名稱
+              html += '        <input type="text" data-field="name" value="' + escapeHtml(item.name) + '" placeholder="名稱" class="w-full px-2 py-1 text-[11.5px] bg-muji-surface text-muji-ink border border-muji-border rounded focus:outline-none focus:border-muji-borderStrong">';
+
+              // 刪除與完成
+              html += '        <div class="flex items-center justify-between pt-0.5">';
+              html += '          <button type="button" data-action="delete-item" class="text-[11px] px-2 py-0.5 rounded transition-colors ' + (isDeleteArmed ? 'bg-muji-danger text-white font-medium' : 'text-muji-danger hover:bg-red-50') + '">' + (isDeleteArmed ? '確定刪除？' : '刪除') + '</button>';
+              html += '          <button type="button" data-action="toggle-expand" class="text-[11px] px-2.5 py-0.5 bg-muji-surface border border-muji-borderStrong text-muji-ink rounded hover:bg-muji-soft">完成</button>';
+              html += '        </div>';
+
+              html += '      </div>';
+            }
+
+            html += '    </li>';
+          });
+          html += '  </ul>';
+        }
+
+        html += '</section>';
+        return html;
+      }
+
+      // 主渲染函式
+      function render() {
+        updateProgress();
+        updateLayoutUI();
+
+        const isFiltering = statusFilter !== 'all' || bagFilter !== 'all' || searchQuery.length > 0;
+
+        if (state.layout === 'two') {
+          const leftCards = state.categories
+            .filter((c) => c.col === 'left')
+            .map((c) => renderCategoryCard(c, isFiltering))
+            .filter(Boolean)
+            .join('');
+          const rightCards = state.categories
+            .filter((c) => c.col === 'right')
+            .map((c) => renderCategoryCard(c, isFiltering))
+            .filter(Boolean)
+            .join('');
+
+          if (isFiltering && !leftCards && !rightCards) {
+            boardEl.innerHTML = '<div class="col-span-2 text-center py-8 text-xs text-muji-muted bg-muji-surface border border-muji-border rounded-lg">無符合項目</div>';
+          } else {
+            boardEl.innerHTML =
+              '<div class="flex flex-col gap-2 sm:gap-2.5 min-w-0">' + leftCards + '</div>' +
+              '<div class="flex flex-col gap-2 sm:gap-2.5 min-w-0">' + rightCards + '</div>';
+          }
+        } else {
+          const allCards = state.categories
+            .map((c) => renderCategoryCard(c, isFiltering))
+            .filter(Boolean)
+            .join('');
+
+          if (isFiltering && !allCards) {
+            boardEl.innerHTML = '<div class="text-center py-8 text-xs text-muji-muted bg-muji-surface border border-muji-border rounded-lg">無符合項目</div>';
+          } else {
+            boardEl.innerHTML = '<div class="flex flex-col gap-2.5 min-w-0">' + allCards + '</div>';
+          }
+        }
+      }
+
+      // 清單點擊事件委派
+      boardEl.addEventListener('click', (e) => {
+        const target = e.target.closest('[data-action]');
+        if (!target) return;
+
+        const action = target.getAttribute('data-action');
+        const catCard = target.closest('[data-cat-id]');
+        if (!catCard) return;
+        const catId = catCard.getAttribute('data-cat-id');
+
+        if (action === 'toggle-cat') {
+          const cat = state.categories.find((c) => c.id === catId);
+          if (cat) {
+            cat.collapsed = !cat.collapsed;
+            saveState();
+            render();
+          }
+          return;
+        }
+
+        if (action === 'toggle-add') {
+          if (addingCatId === catId) {
+            addingCatId = null;
+          } else {
+            addingCatId = catId;
+            // 依分類屬性預設新增標籤
+            addingBagType = (catId === 'cat-clothes' || catId === 'cat-daily') ? 'checked' : 'carry';
+            const cat = state.categories.find((c) => c.id === catId);
+            if (cat && cat.collapsed) cat.collapsed = false;
+          }
+          render();
+          if (addingCatId) {
+            const inp = boardEl.querySelector('.add-item-form[data-cat-id="' + catId + '"] .add-item-input');
+            if (inp) inp.focus();
+          }
+          return;
+        }
+
+        if (action === 'toggle-add-bag') {
+          addingBagType = addingBagType === 'carry' ? 'checked' : 'carry';
+          const btn = target;
+          btn.textContent = addingBagType === 'carry' ? '隨身' : '寄艙';
+          btn.classList.toggle('tag-carry', addingBagType === 'carry');
+          btn.classList.toggle('tag-checked', addingBagType === 'checked');
+          return;
+        }
+
+        const itemRow = target.closest('[data-item-id]');
+        if (!itemRow) return;
+        const itemId = itemRow.getAttribute('data-item-id');
+        const { cat, item } = findItem(catId, itemId);
+        if (!cat || !item) return;
+
+        if (action === 'toggle-check') {
+          if (item.skipped) {
+            item.skipped = false;
+            item.checked = true;
+          } else {
+            item.checked = !item.checked;
+          }
+          saveState();
+          render();
+        } else if (action === 'swap-bag') {
+          // 一鍵隨身 ↔ 寄艙互換；若原本為無標籤，點一下直接設為隨身
+          item.bag = item.bag === 'carry' ? 'checked' : 'carry';
+          saveState();
+          render();
+        } else if (action === 'set-bag') {
+          item.bag = target.getAttribute('data-bag') || 'none';
+          saveState();
+          render();
+        } else if (action === 'toggle-skip') {
+          item.skipped = !item.skipped;
+          if (item.skipped) item.checked = false;
+          saveState();
+          render();
+        } else if (action === 'toggle-expand') {
+          confirmDeleteId = null;
+          expandedItemId = expandedItemId === itemId ? null : itemId;
+          render();
+        } else if (action === 'qty-inc') {
+          item.qty = Math.min(99, (item.qty || 1) + 1);
+          saveState();
+          render();
+        } else if (action === 'qty-dec') {
+          item.qty = Math.max(1, (item.qty || 1) - 1);
+          saveState();
+          render();
+        } else if (action === 'delete-item') {
+          if (confirmDeleteId === itemId) {
+            cat.items = cat.items.filter((i) => i.id !== itemId);
+            expandedItemId = null;
+            confirmDeleteId = null;
+            saveState();
+            render();
+          } else {
+            confirmDeleteId = itemId;
+            render();
+          }
+        }
+      });
+
+      // 即時自動儲存備註與名稱修改
+      boardEl.addEventListener('input', (e) => {
+        const input = e.target;
+        const field = input.getAttribute('data-field');
+        if (!field) return;
+
+        const catCard = input.closest('[data-cat-id]');
+        const itemRow = input.closest('[data-item-id]');
+        if (!catCard || !itemRow) return;
+
+        const { item } = findItem(
+          catCard.getAttribute('data-cat-id'),
+          itemRow.getAttribute('data-item-id')
+        );
+        if (!item) return;
+
+        if (field === 'note') {
+          item.note = input.value;
+          saveState();
+          const previewEl = itemRow.querySelector('.item-note-preview');
+          const trimmed = item.note.trim();
+          if (trimmed) {
+            if (previewEl) {
+              previewEl.textContent = trimmed;
+            } else {
+              const container = itemRow.querySelector('.item-text').parentElement;
+              const div = document.createElement('div');
+              div.className = 'item-note-preview text-[11px] text-muji-sub truncate mt-0.5';
+              div.textContent = trimmed;
+              container.appendChild(div);
+            }
+          } else if (previewEl) {
+            previewEl.remove();
+          }
+        } else if (field === 'name') {
+          const val = input.value.trim();
+          if (val) {
+            item.name = val;
+            saveState();
+            const nameEl = itemRow.querySelector('.item-name');
+            if (nameEl) nameEl.textContent = val;
+          }
+        }
+      });
+
+      // 各分類新增物品提交
+      boardEl.addEventListener('submit', (e) => {
+        const form = e.target.closest('.add-item-form');
+        if (!form) return;
+        e.preventDefault();
+
+        const catId = form.getAttribute('data-cat-id');
+        const input = form.querySelector('.add-item-input');
+        const name = input.value.trim();
+        if (!name) return;
+
+        const cat = state.categories.find((c) => c.id === catId);
+        if (!cat) return;
+
+        cat.items.push({
+          id: 'custom-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+          name: name,
+          bag: addingBagType,
+          checked: false,
+          skipped: false,
+          qty: 1,
+          note: ''
+        });
+
+        saveState();
+        render();
+
+        const newInput = boardEl.querySelector('.add-item-form[data-cat-id="' + catId + '"] .add-item-input');
+        if (newInput) newInput.focus();
+      });
+
+      // 雙欄 / 單欄切換
+      layoutToggleBtn.addEventListener('click', () => {
+        state.layout = state.layout === 'two' ? 'one' : 'two';
+        saveState();
+        render();
+      });
+
+      // 搜尋開關與輸入
+      searchToggleBtn.addEventListener('click', () => {
+        searchOpen = !searchOpen;
+        searchBarWrap.classList.toggle('hidden', !searchOpen);
+        searchBarWrap.classList.toggle('flex', searchOpen);
+        searchToggleBtn.classList.toggle('bg-muji-soft', searchOpen);
+        searchToggleBtn.classList.toggle('text-muji-ink', searchOpen);
+        if (searchOpen) {
+          searchInputEl.focus();
+        } else if (searchQuery) {
+          searchInputEl.value = '';
+          searchQuery = '';
+          searchClearEl.classList.add('hidden');
+          searchClearEl.classList.remove('inline-flex');
+          render();
+        }
+      });
+
+      searchInputEl.addEventListener('input', () => {
+        searchQuery = searchInputEl.value.trim();
+        searchClearEl.classList.toggle('hidden', searchQuery.length === 0);
+        searchClearEl.classList.toggle('inline-flex', searchQuery.length > 0);
+        render();
+      });
+
+      searchClearEl.addEventListener('click', () => {
+        searchInputEl.value = '';
+        searchQuery = '';
+        searchClearEl.classList.add('hidden');
+        searchClearEl.classList.remove('inline-flex');
+        render();
+        searchInputEl.focus();
+      });
+
+      // 狀態篩選
+      document.querySelectorAll('.status-seg-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.status-seg-btn').forEach((b) => {
+            b.classList.remove('bg-muji-surface', 'text-muji-ink', 'shadow-sm');
+            b.classList.add('text-muji-sub');
+          });
+          btn.classList.add('bg-muji-surface', 'text-muji-ink', 'shadow-sm');
+          btn.classList.remove('text-muji-sub');
+          statusFilter = btn.getAttribute('data-status-filter');
+          render();
+        });
+      });
+
+      // 行李篩選
+      document.querySelectorAll('.bag-seg-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.bag-seg-btn').forEach((b) => {
+            b.classList.remove('bg-muji-surface', 'text-muji-ink', 'shadow-sm');
+            b.classList.add('text-muji-sub');
+          });
+          btn.classList.add('bg-muji-surface', 'text-muji-ink', 'shadow-sm');
+          btn.classList.remove('text-muji-sub');
+          bagFilter = btn.getAttribute('data-bag-filter');
+          render();
+        });
+      });
+
+      // 重設彈窗
+      function closeResetModal() {
+        resetModal.classList.add('hidden');
+        resetModal.classList.remove('flex');
+        confirmRestoreArmed = false;
+        restoreDefaultBtn.textContent = '還原預設清單';
+        restoreDefaultBtn.classList.remove('bg-muji-danger', 'text-white');
+        restoreDefaultBtn.classList.add('bg-muji-surface', 'text-muji-danger');
+      }
+
+      resetOpenBtn.addEventListener('click', () => {
+        resetModal.classList.remove('hidden');
+        resetModal.classList.add('flex');
+      });
+
+      resetCancelBtn.addEventListener('click', closeResetModal);
+      resetModal.addEventListener('click', (e) => {
+        if (e.target === resetModal) closeResetModal();
+      });
+
+      resetStatusBtn.addEventListener('click', () => {
+        state.categories.forEach((cat) => {
+          cat.items.forEach((item) => {
+            item.checked = false;
+            item.skipped = false;
+          });
+        });
+        expandedItemId = null;
+        saveState();
+        render();
+        closeResetModal();
+      });
+
+      restoreDefaultBtn.addEventListener('click', () => {
+        if (!confirmRestoreArmed) {
+          confirmRestoreArmed = true;
+          restoreDefaultBtn.textContent = '再次點擊確認還原';
+          restoreDefaultBtn.classList.remove('bg-muji-surface', 'text-muji-danger');
+          restoreDefaultBtn.classList.add('bg-muji-danger', 'text-white');
+          return;
+        }
+        const currentLayout = state.layout;
+        state = buildDefaultState();
+        state.layout = currentLayout;
+        expandedItemId = null;
+        addingCatId = null;
+        saveState();
+        render();
+        closeResetModal();
+      });
+
+      // PWA 主畫面功能
+      const isStandalone =
+        window.matchMedia('(display-mode: standalone)').matches ||
+        window.navigator.standalone === true;
+
+      if (isStandalone) {
+        installBtn.classList.add('hidden');
+      }
+
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+      });
+
+      window.addEventListener('appinstalled', () => {
+        deferredInstallPrompt = null;
+        installBtn.classList.add('hidden');
+        installModal.classList.add('hidden');
+        installModal.classList.remove('flex');
+      });
+
+      installBtn.addEventListener('click', () => {
+        const ua = navigator.userAgent || '';
+        const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+        if (deferredInstallPrompt) {
+          nativeInstallBtn.classList.remove('hidden');
+          installStepsContent.innerHTML = '點擊下方「立即安裝」建立主畫面捷徑。';
+        } else if (isIOS) {
+          nativeInstallBtn.classList.add('hidden');
+          installStepsContent.innerHTML =
+            '<ol class="list-decimal pl-4 space-y-1">' +
+            '<li>點擊底部「分享」</li>' +
+            '<li>選擇「加入主畫面」</li>' +
+            '<li>點擊「新增」</li>' +
+            '</ol>';
+        } else {
+          nativeInstallBtn.classList.add('hidden');
+          installStepsContent.innerHTML =
+            '<ul class="space-y-1">' +
+            '<li><strong>iOS Safari：</strong>分享 → 加入主畫面</li>' +
+            '<li><strong>Android Chrome：</strong>選單 ⋮ → 加到主畫面</li>' +
+            '</ul>';
+        }
+        installModal.classList.remove('hidden');
+        installModal.classList.add('flex');
+      });
+
+      installCloseBtn.addEventListener('click', () => {
+        installModal.classList.add('hidden');
+        installModal.classList.remove('flex');
+      });
+
+      installModal.addEventListener('click', (e) => {
+        if (e.target === installModal) {
+          installModal.classList.add('hidden');
+          installModal.classList.remove('flex');
+        }
+      });
+
+      nativeInstallBtn.addEventListener('click', async () => {
+        if (!deferredInstallPrompt) return;
+        deferredInstallPrompt.prompt();
+        await deferredInstallPrompt.userChoice;
+        deferredInstallPrompt = null;
+        installModal.classList.add('hidden');
+        installModal.classList.remove('flex');
+      });
+
+      // 註冊 Service Worker
+      if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js').catch(() => {});
+        });
+      }
+
+      render();
+    })();
+  </script>
+</body>
+</html>
